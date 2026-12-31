@@ -96,7 +96,15 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   font-variant-numeric: tabular-nums; flex: none;
 }
 .total { font-size: var(--list-type); line-height: 50px; text-align: right; margin-top: 6px; font-variant-numeric: tabular-nums; }
-.export { font-size: var(--list-type); line-height: 50px; text-align: left; margin-top: auto; padding-top: 56px; align-self: flex-start; }
+.foot { display: flex; justify-content: space-between; margin-top: auto; padding-top: 56px; }
+.foot button { font-size: var(--list-type); line-height: 50px; }
+.toast {
+  position: fixed; left: 50%; bottom: calc(max(env(safe-area-inset-bottom, 0px), 20px) + 60px);
+  transform: translate(-50%, 12px); z-index: 20; padding: 10px 20px; border-radius: 999px;
+  background: var(--ink); color: var(--bg); font-size: 20px; line-height: 1.2; white-space: nowrap;
+  opacity: 0; pointer-events: none; transition: opacity .3s ease, transform .3s ease;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
 .dots {
   display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: 42px;
   margin: 6px -16px 18px;
@@ -155,6 +163,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 </div>
 
 <div class="veil"></div>
+<div class="toast" id="toast" role="status"></div>
+<input type="file" id="file" accept=".csv,text/csv,text/plain" hidden>
 
 <script>
 (function () {
@@ -363,8 +373,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
       if (openMonth === m) scrollEl.appendChild(buildDots(y, m));
     }
     var t = document.createElement('div'); t.className = 'total'; t.textContent = sum; scrollEl.appendChild(t);
-    var ex = document.createElement('button'); ex.className = 'export'; ex.textContent = 'Export';
-    ex.addEventListener('click', exportData); scrollEl.appendChild(ex);
+    var foot = document.createElement('div'); foot.className = 'foot';
+    var im = document.createElement('button'); im.textContent = 'Import';
+    im.addEventListener('click', function () { $('file').click(); });
+    var ex = document.createElement('button'); ex.textContent = 'Export';
+    ex.addEventListener('click', exportData);
+    foot.appendChild(im); foot.appendChild(ex); scrollEl.appendChild(foot);
   }
   function buildDots(y, m) {
     var wrap = document.createElement('div'); wrap.className = 'dots';
@@ -395,6 +409,37 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
     document.body.appendChild(a); a.click();
     setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1000);
   }
+
+  /* ── Import: read a CSV made by Export; where a day already has a count, keep the larger number ── */
+  var toastT = null;
+  function toast(msg) {
+    var el = $('toast'); el.textContent = msg; el.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(function () { el.classList.remove('show'); }, 3200);
+  }
+  $('file').addEventListener('change', function () {
+    var f = this.files && this.files[0]; this.value = '';
+    if (!f) return;
+    var rd = new FileReader();
+    rd.onload = function () {
+      var added = 0, kept = 0, skipped = 0;
+      String(rd.result).replace(/^\uFEFF/, '').split(/\r?\n/).forEach(function (line) {
+        line = line.trim(); if (!line || /^date/i.test(line)) return;
+        var m = /^(\d{4})-(\d{2})-(\d{2})\s*,\s*(\d{1,3})$/.exec(line);
+        if (!m) { skipped++; return; }
+        var d = new Date(+m[1], +m[2] - 1, +m[3]), n = +m[4];
+        if (d.getFullYear() !== +m[1] || d.getMonth() !== +m[2] - 1 || d.getDate() !== +m[3] || n > MAX) { skipped++; return; }
+        if (n === 0) return;
+        var k = m[1] + '-' + m[2] + '-' + m[3];
+        if (getCount(k) < n) { data[k] = n; added++; } else { kept++; }
+      });
+      if (added) save();
+      renderDay();
+      toast(added ? 'Restored ' + added + (added === 1 ? ' day' : ' days') + (skipped ? ' \u00b7 ' + skipped + ' skipped' : '')
+                  : (kept ? 'Already up to date' : 'No valid days found'));
+    };
+    rd.onerror = function () { toast('Could not read that file'); };
+    rd.readAsText(f);
+  });
 
   /* ── Moving between today and the year: it is one long page, so just scroll ── */
   // one pill: rests at the bottom of today's screen and rides up to the top as you scroll to the year
@@ -437,7 +482,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   var debug = /[?&]debug/.test(location.search), dbg = null;
   function showDebug(S, ch, gap) {
     if (!dbg) { dbg = document.createElement('pre'); dbg.style.cssText = 'position:fixed;left:8px;right:8px;top:120px;z-index:99;font:12px/1.4 monospace;background:rgba(0,0,0,.7);color:#0f0;padding:8px;pointer-events:none;white-space:pre-wrap'; document.body.appendChild(dbg); }
-    dbg.textContent = 'innerHeight ' + window.innerHeight + '  innerWidth ' + window.innerWidth + '\nscreen ' + screen.width + 'x' + screen.height + '\npage.clientHeight ' + ch + '\nsafeTop ' + S + '  standalone ' + standalone + '\ngap ' + gap + '  version 12\nreduceMotion ' + reduce + '  forceIntro ' + /[?&]intro/.test(location.search);
+    dbg.textContent = 'innerHeight ' + window.innerHeight + '  innerWidth ' + window.innerWidth + '\nscreen ' + screen.width + 'x' + screen.height + '\npage.clientHeight ' + ch + '\nsafeTop ' + S + '  standalone ' + standalone + '\ngap ' + gap + '  version 13\nreduceMotion ' + reduce + '  forceIntro ' + /[?&]intro/.test(location.search);
   }
   layoutHandle();
 
