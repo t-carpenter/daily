@@ -1,5 +1,5 @@
 // Offline cache: shows the cached app instantly, refreshes it in the background.
-const CACHE = 'daily-v2';
+const CACHE = 'daily-v3';
 const ASSETS = ['./', 'index.html', 'OverusedGrotesk-Roman.woff2', 'manifest.webmanifest',
                 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {

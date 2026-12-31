@@ -45,7 +45,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .sheet {
   position: fixed; inset: 0;
   transform: translateY(0); will-change: transform;
-  transition: transform .45s cubic-bezier(.2, .8, .2, 1);
+  transition: transform .75s cubic-bezier(.33, 0, .15, 1);
 }
 .sheet.dragging { transition: none; }
 .panel { position: relative; width: 100%; height: 100%; overflow: hidden; }
@@ -111,6 +111,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: 42px;
   margin: 6px -16px 18px;
 }
+.dots { animation: dotsIn .45s cubic-bezier(.33,0,.15,1) both; transform-origin: top; }
+.dots.out { animation: dotsOut .24s ease-in both; }
+@keyframes dotsIn { from { opacity: 0; transform: translateY(-10px) scaleY(.96); } to { opacity: 1; transform: none; } }
+@keyframes dotsOut { from { opacity: 1; } to { opacity: 0; transform: translateY(-6px); } }
+.num.pop span { display: inline-block; animation: pop .26s cubic-bezier(.2,.9,.3,1.2); }
+@keyframes pop { from { transform: scale(.86); opacity: .5; } to { transform: none; opacity: 1; } }
 .dot { display: grid; place-items: center; width: 100%; height: 100%; }
 .dot i {
   display: block; width: 24px; height: 24px; border-radius: 50%;
@@ -122,6 +128,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .dot:active i { transform: scale(.88); }
 @media (prefers-reduced-motion: reduce) {
   .sheet, .wheel .arc { transition: none; }
+  .dots, .num.pop span { animation: none; }
 }
 </style>
 </head>
@@ -136,7 +143,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
         <circle class="track" cx="50" cy="50" r="48.7" fill="none"/>
         <circle class="arc" id="arc" cx="50" cy="50" r="48.7" fill="none" transform="rotate(-90 50 50)"/>
       </svg>
-      <div class="num" id="num" aria-live="polite">0</div>
+      <div class="num" id="num" aria-live="polite"><span id="numv">0</span></div>
     </div>
     <div class="hit" id="hit" role="slider" tabindex="0" aria-label="Count for the day" aria-valuemin="0" aria-valuemax="99" aria-valuenow="0"></div>
 
@@ -224,7 +231,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   }
   function showCount(n) {
     shown = n;
-    numEl.textContent = n;
+    var v = $('numv'); var changed = v.textContent !== String(n);
+    v.textContent = n;
+    if (changed && !numEl.dataset.quiet) { numEl.classList.remove('pop'); void numEl.offsetWidth; numEl.classList.add('pop'); }
     hit.setAttribute('aria-valuenow', n);
   }
   function renderDay() {
@@ -234,7 +243,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
     dateEl.classList.toggle('away', curKey !== todayKey);
     applyPalette(d.getMonth());
     var n = getCount(curKey);
-    showCount(n);
+    numEl.dataset.quiet = '1'; showCount(n); delete numEl.dataset.quiet;
     showArc(n * DEG_PER_DRINK);
   }
   function commit(n) {
@@ -316,7 +325,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
       b.className = 'month';
       b.setAttribute('aria-expanded', String(openMonth === m));
       b.innerHTML = '<span>' + MONTHS[m] + '</span><span>' + totals[m] + '</span>';
-      (function (mm) { b.addEventListener('click', function () { openMonth = openMonth === mm ? -1 : mm; renderList(); }); })(m);
+      (function (mm) { b.addEventListener('click', function () {
+        var cur = scrollEl.querySelector('.dots');
+        if (openMonth === mm && cur) { cur.classList.add('out'); setTimeout(function () { openMonth = -1; renderList(); }, 230); return; }
+        openMonth = mm; renderList();
+      }); })(m);
       scrollEl.appendChild(b);
       if (openMonth === m) scrollEl.appendChild(buildDots(y, m));
     }
