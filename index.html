@@ -55,7 +55,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .date {
   position: absolute; left: var(--pad); right: var(--pad);
   top: calc(env(safe-area-inset-top, 0px) + 18px);
-  font-size: var(--type); line-height: 1.2; letter-spacing: -0.01em;
+  font-size: var(--type); line-height: 1.02; letter-spacing: -0.01em;
   transition: color .5s ease;
 }
 .date.away { cursor: pointer; }
@@ -171,9 +171,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
     ['#8C98E4', '#F64A02', '#1447F2'], // July
     ['#F4E89C', '#90AAF5', '#BFB592'], // August
     ['#D6D078', '#E83105', '#819EBC'], // September
-    ['#684B11', '#1645F5', '#407918'], // October
+    ['#D99242', '#C03D07', '#F2C98A'], // October
     ['#69615E', '#1F1A80', '#232F09'], // November
-    ['#95B2F4', '#813A36', '#F4DBA5']  // December
+    ['#460E2B', '#D8F4A9', '#9AD49A']  // December
   ];
   var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   var DEG_PER_DRINK = 30;   // one step of the wheel = 30°, so 12 steps is a full turn
@@ -437,7 +437,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   var debug = /[?&]debug/.test(location.search), dbg = null;
   function showDebug(S, ch, gap) {
     if (!dbg) { dbg = document.createElement('pre'); dbg.style.cssText = 'position:fixed;left:8px;right:8px;top:120px;z-index:99;font:12px/1.4 monospace;background:rgba(0,0,0,.7);color:#0f0;padding:8px;pointer-events:none;white-space:pre-wrap'; document.body.appendChild(dbg); }
-    dbg.textContent = 'innerHeight ' + window.innerHeight + '  innerWidth ' + window.innerWidth + '\nscreen ' + screen.width + 'x' + screen.height + '\npage.clientHeight ' + ch + '\nsafeTop ' + S + '  standalone ' + standalone + '\ngap ' + gap + '  version 9\nreduceMotion ' + reduce + '  forceIntro ' + /[?&]intro/.test(location.search);
+    dbg.textContent = 'innerHeight ' + window.innerHeight + '  innerWidth ' + window.innerWidth + '\nscreen ' + screen.width + 'x' + screen.height + '\npage.clientHeight ' + ch + '\nsafeTop ' + S + '  standalone ' + standalone + '\ngap ' + gap + '  version 10\nreduceMotion ' + reduce + '  forceIntro ' + /[?&]intro/.test(location.search);
   }
   layoutHandle();
 
