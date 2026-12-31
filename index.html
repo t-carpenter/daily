@@ -41,17 +41,17 @@ html, body {
 }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 
-/* ── The sheet: today on top, the year underneath ── */
-.sheet {
-  position: fixed; inset: 0;
-  transform: translateY(0); will-change: transform;
-  transition: transform .75s cubic-bezier(.33, 0, .15, 1);
+/* ── One long page: today on top, the year underneath ── */
+.page {
+  position: fixed; inset: 0; overflow-y: auto; overflow-x: hidden;
+  -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain;
+  scroll-snap-type: y proximity; scrollbar-width: none;
 }
-.sheet.dragging { transition: none; }
-.panel { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.page::-webkit-scrollbar { display: none; }
+.panel { position: relative; width: 100%; scroll-snap-align: start; }
 
 /* ── Day ── */
-#day { touch-action: none; }
+#day { height: 100%; overflow: hidden; }
 .date {
   position: absolute; left: var(--pad); right: var(--pad);
   top: calc(env(safe-area-inset-top, 0px) + 18px);
@@ -79,7 +79,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 .handle {
   position: absolute; left: 50%; transform: translateX(-50%);
-  width: 180px; height: 64px; display: grid; place-items: center; touch-action: none;
+  width: 180px; height: 64px; display: grid; place-items: center;
 }
 .handle::before {
   content: ''; display: block; width: 80px; height: 8px; border-radius: 4px;
@@ -88,17 +88,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 #day .handle { bottom: calc(max(env(safe-area-inset-bottom, 0px), 34px) - 22px); }
 
 /* ── Year ── */
-#list .head {
-  position: absolute; left: 0; right: 0; top: 0;
-  height: calc(env(safe-area-inset-top, 0px) + 58px); touch-action: none;
-}
+#list { min-height: 100%; display: flex; flex-direction: column; }
+#list .head { position: relative; flex: none; height: calc(env(safe-area-inset-top, 0px) + 58px); }
 #list .head .handle { top: calc(env(safe-area-inset-top, 0px) + 0px); }
 .scroll {
-  position: absolute; left: 0; right: 0; bottom: 0;
-  top: calc(env(safe-area-inset-top, 0px) + 58px);
-  overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; overscroll-behavior: contain;
-  padding: 8px var(--pad) calc(env(safe-area-inset-bottom, 0px) + 28px);
-  display: flex; flex-direction: column;
+  flex: 1; display: flex; flex-direction: column;
+  padding: 8px var(--pad) calc(max(env(safe-area-inset-bottom, 0px), 20px) + 28px);
 }
 .month {
   display: flex; justify-content: space-between; align-items: baseline;
@@ -110,8 +105,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .dots {
   display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: 42px;
   margin: 6px -16px 18px;
+  animation: dotsIn .45s cubic-bezier(.33,0,.15,1) both; transform-origin: top;
 }
-.dots { animation: dotsIn .45s cubic-bezier(.33,0,.15,1) both; transform-origin: top; }
 .dots.out { animation: dotsOut .24s ease-in both; }
 @keyframes dotsIn { from { opacity: 0; transform: translateY(-10px) scaleY(.96); } to { opacity: 1; transform: none; } }
 @keyframes dotsOut { from { opacity: 1; } to { opacity: 0; transform: translateY(-6px); } }
@@ -127,13 +122,13 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .dot.future { opacity: .4; pointer-events: none; }
 .dot:active i { transform: scale(.88); }
 @media (prefers-reduced-motion: reduce) {
-  .sheet, .wheel .arc { transition: none; }
+  .wheel .arc { transition: none; }
   .dots, .num.pop span { animation: none; }
 }
 </style>
 </head>
 <body>
-<div class="sheet" id="sheet">
+<div class="page" id="page">
 
   <section class="panel" id="day" aria-label="Today">
     <div class="date" id="date"><span id="dm"></span><br><span id="dy"></span></div>
@@ -199,10 +194,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   /* ── Elements ── */
   var $ = function (id) { return document.getElementById(id); };
   var root = document.documentElement;
-  var sheet = $('sheet'), dayPanel = $('day'), dateEl = $('date');
+  var page = $('page'), dayPanel = $('day'), dateEl = $('date');
   var arc = $('arc'), numEl = $('num'), hit = $('hit'), wheel = $('wheel');
   var scrollEl = $('scroll');
   var C = 2 * Math.PI * 48.7;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function glide(top) { page.scrollTo({ top: top, behavior: reduce ? 'auto' : 'smooth' }); }
 
   /* ── Palette ── */
   function dist(a, b) {
@@ -245,12 +242,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
     var n = getCount(curKey);
     numEl.dataset.quiet = '1'; showCount(n); delete numEl.dataset.quiet;
     showArc(n * DEG_PER_DRINK);
+    renderList();
   }
   function commit(n) {
     n = Math.max(0, Math.min(MAX, n));
     setCount(curKey, n);
     showCount(n);
     showArc(n * DEG_PER_DRINK);
+    renderList();
   }
 
   /* wheel: slide a finger around the ring; clockwise adds, counter-clockwise removes */
@@ -267,7 +266,6 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
       active = true; id = e.pointerId; last = angle(e); accum = 0; startVal = getCount(curKey);
       wheel.classList.add('turning');
       try { hit.setPointerCapture(id); } catch (err) {}
-      e.stopPropagation();
     });
     hit.addEventListener('pointermove', function (e) {
       if (!active || e.pointerId !== id) return;
@@ -287,7 +285,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
     }
     hit.addEventListener('pointerup', end);
     hit.addEventListener('pointercancel', end);
-    // keyboard + mouse wheel (handy on a computer)
+    // keyboard + mouse wheel over the ring (handy on a computer)
     hit.addEventListener('keydown', function (e) {
       var k = e.key;
       if (k === 'ArrowUp' || k === 'ArrowRight' || k === '+' || k === '=') { commit(getCount(curKey) + 1); e.preventDefault(); }
@@ -346,7 +344,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
       cell.className = 'dot' + (n > 0 ? ' on' : '') + (k === todayKey ? ' today' : '') + (k > todayKey ? ' future' : '');
       cell.setAttribute('aria-label', MONTHS[m] + ' ' + d + ': ' + n);
       cell.innerHTML = '<i></i>';
-      (function (kk) { cell.addEventListener('click', function () { curKey = kk; renderDay(); setOpen(false); }); })(k);
+      (function (kk) { cell.addEventListener('click', function () { curKey = kk; renderDay(); glide(0); }); })(k);
       wrap.appendChild(cell);
     }
     return wrap;
@@ -367,54 +365,15 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
     setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1000);
   }
 
-  /* ── Sheet: drag the page up to see the year, down to come back ── */
-  var open = false;
-  function H() { return dayPanel.offsetHeight; }
-  function setOpen(v) {
-    open = v;
-    sheet.classList.remove('dragging');
-    sheet.style.transform = v ? 'translateY(' + (-H()) + 'px)' : 'translateY(0)';
-    if (v) { renderList(); scrollEl.scrollTop = 0; }
-  }
-  function enableDrag(el, filter) {
-    var sy = 0, st = 0, down = false, moving = false, id = null, startOpen = false;
-    el.addEventListener('pointerdown', function (e) {
-      if (filter && !filter(e)) return;
-      down = true; moving = false; id = e.pointerId; sy = e.clientY; st = performance.now(); startOpen = open;
-    });
-    el.addEventListener('pointermove', function (e) {
-      if (!down || e.pointerId !== id) return;
-      var dy = e.clientY - sy;
-      if (!moving && Math.abs(dy) > 6) {
-        moving = true; sheet.classList.add('dragging');
-        try { el.setPointerCapture(id); } catch (err) {}
-      }
-      if (!moving) return;
-      var t = (startOpen ? -H() : 0) + dy;
-      t = Math.min(0, Math.max(-H(), t));
-      sheet.style.transform = 'translateY(' + t + 'px)';
-    });
-    function end(e) {
-      if (!down || e.pointerId !== id) return;
-      down = false;
-      if (!moving) return;
-      var dy = e.clientY - sy, v = dy / Math.max(1, performance.now() - st);
-      setOpen(startOpen ? !(dy > H() * 0.15 || v > 0.5) : (dy < -H() * 0.15 || v < -0.5));
-    }
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
-  }
-  enableDrag(dayPanel, function (e) { return !e.target.closest('#hit'); });
-  enableDrag($('head'));
-  $('handleDay').addEventListener('click', function () { setOpen(true); });
-  $('handleList').addEventListener('click', function () { setOpen(false); });
-  window.addEventListener('resize', function () { if (open) sheet.style.transform = 'translateY(' + (-H()) + 'px)'; });
+  /* ── Moving between today and the year: it is one long page, so just scroll ── */
+  $('handleDay').addEventListener('click', function () { glide(dayPanel.offsetHeight); });
+  $('handleList').addEventListener('click', function () { glide(0); });
 
   /* ── Day rollover and offline support ── */
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
     var k = keyOf(now());
-    if (k !== todayKey) { var wasToday = curKey === todayKey; todayKey = k; if (wasToday) curKey = k; renderDay(); if (open) renderList(); }
+    if (k !== todayKey) { var wasToday = curKey === todayKey; todayKey = k; if (wasToday) curKey = k; renderDay(); }
   });
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
