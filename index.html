@@ -78,19 +78,23 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   transform: translate(-50%, -50%); touch-action: none; outline: none; border-radius: 50%;
 }
 .handle {
-  position: absolute; left: 50%; transform: translateX(-50%);
+  position: fixed; left: 50%; top: env(safe-area-inset-top, 0px); z-index: 5;
+  transform: translateX(-50%) translateY(calc((1 - var(--p, 0)) * var(--rest, 700px)));
   width: 180px; height: 64px; display: grid; place-items: center;
+}
+.veil {
+  position: fixed; left: 0; right: 0; top: 0; z-index: 4; pointer-events: none;
+  height: calc(env(safe-area-inset-top, 0px) + 64px); opacity: var(--p, 0);
+  background: linear-gradient(var(--bg) 70%, transparent);
 }
 .handle::before {
   content: ''; display: block; width: 80px; height: 8px; border-radius: 4px;
   background: var(--band); transition: background-color .5s ease;
 }
-#day .handle { bottom: calc(max(env(safe-area-inset-bottom, 0px), 34px) - 22px); }
 
 /* ── Year ── */
 #list { min-height: 100%; display: flex; flex-direction: column; }
 #list .head { position: relative; flex: none; height: calc(env(safe-area-inset-top, 0px) + 58px); }
-#list .head .handle { top: calc(env(safe-area-inset-top, 0px) + 0px); }
 .scroll {
   flex: 1; display: flex; flex-direction: column;
   padding: 8px var(--pad) calc(max(env(safe-area-inset-bottom, 0px), 20px) + 28px);
@@ -142,15 +146,17 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
     </div>
     <div class="hit" id="hit" role="slider" tabindex="0" aria-label="Count for the day" aria-valuemin="0" aria-valuemax="99" aria-valuenow="0"></div>
 
-    <button class="handle" id="handleDay" aria-label="Show the year"></button>
   </section>
 
   <section class="panel" id="list" aria-label="Year">
-    <div class="head" id="head"><button class="handle" id="handleList" aria-label="Back to the day"></button></div>
+    <div class="head" id="head"></div>
     <div class="scroll" id="scroll"></div>
   </section>
 
 </div>
+
+<div class="veil"></div>
+<button class="handle" id="handle" aria-label="Show the year"></button>
 
 <script>
 (function () {
@@ -366,8 +372,27 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   }
 
   /* ── Moving between today and the year: it is one long page, so just scroll ── */
-  $('handleDay').addEventListener('click', function () { glide(dayPanel.offsetHeight); });
-  $('handleList').addEventListener('click', function () { glide(0); });
+  // one pill: rests at the bottom of today's screen and rides up to the top as you scroll to the year
+  var probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px);padding-bottom:max(env(safe-area-inset-bottom,0px),34px)';
+  document.body.appendChild(probe);
+  var handle = $('handle');
+  function onScroll() {
+    var H = dayPanel.offsetHeight || 1;
+    var p = Math.max(0, Math.min(1, page.scrollTop / H));
+    root.style.setProperty('--p', p.toFixed(4));
+    handle.setAttribute('aria-label', p > 0.5 ? 'Back to the day' : 'Show the year');
+  }
+  function layoutHandle() {
+    var cs = getComputedStyle(probe);
+    var S = parseFloat(cs.paddingTop) || 0, B = (parseFloat(cs.paddingBottom) || 34) - 22;
+    root.style.setProperty('--rest', Math.max(0, page.clientHeight - 64 - B - S) + 'px');
+    onScroll();
+  }
+  page.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', layoutHandle);
+  handle.addEventListener('click', function () { glide(page.scrollTop > dayPanel.offsetHeight / 2 ? 0 : dayPanel.offsetHeight); });
+  layoutHandle();
 
   /* ── Day rollover and offline support ── */
   document.addEventListener('visibilitychange', function () {
