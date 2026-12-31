@@ -1,9 +1,12 @@
-// Offline cache: shows the cached app instantly, refreshes it in the background.
-const CACHE = 'daily-v4';
+// Offline support. Online: always checks for the newest files first (so updates show up on the next launch).
+// Offline: falls back to the saved copy.
+const CACHE = 'daily-v5';
 const ASSETS = ['./', 'index.html', 'OverusedGrotesk-Roman.woff2', 'manifest.webmanifest',
                 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE)
+    .then(c => Promise.all(ASSETS.map(a => fetch(a, { cache: 'reload' }).then(r => c.put(a, r)))))
+    .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
@@ -11,12 +14,12 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(hit => {
-    const net = fetch(e.request).then(r => {
-      if (r && r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
+  const req = e.request;
+  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  e.respondWith(
+    fetch(req.url, { cache: 'no-cache' }).then(r => {
+      if (r && r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(req.url, copy)); }
       return r;
-    }).catch(() => hit);
-    return hit || net;
-  }));
+    }).catch(() => caches.match(req.url, { ignoreSearch: true }).then(hit => hit || caches.match('index.html')))
+  );
 });
