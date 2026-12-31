@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<!--
+  Daily — a one-screen-a-day counter. Data stays on this device (localStorage).
+  Font: Overused Grotesk, SIL Open Font License 1.1 (see LICENSE-OverusedGrotesk.txt).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Daily">
+<meta name="theme-color" content="#420C24" id="themeColor">
+<meta name="robots" content="noindex, nofollow">
+<title>Daily</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+@font-face {
+  font-family: 'Overused Grotesk';
+  src: url('OverusedGrotesk-Roman.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+:root {
+  --bg: #420C24; --ink: #646AFF; --arc: #646AFF; --track: #392A7D; --band: #392A7D;
+  --ring: min(79.5vw, 340px);
+  --type: clamp(38px, 12.6vw, 54px);
+  --list-type: clamp(28px, 9.2vw, 38px);
+  --pad: 26px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body {
+  height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
+  font-family: 'Overused Grotesk', -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  -webkit-font-smoothing: antialiased; overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  transition: background-color .5s ease, color .5s ease;
+}
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+
+/* ── The sheet: today on top, the year underneath ── */
+.sheet {
+  position: fixed; left: 0; top: 0; width: 100%; height: 200dvh;
+  transform: translateY(0); will-change: transform;
+  transition: transform .45s cubic-bezier(.2, .8, .2, 1);
+}
+.sheet.dragging { transition: none; }
+.panel { position: relative; width: 100%; height: 100dvh; overflow: hidden; }
+
+/* ── Day ── */
+#day { touch-action: none; }
+.date {
+  position: absolute; left: var(--pad); right: var(--pad);
+  top: calc(env(safe-area-inset-top, 0px) + 18px);
+  font-size: var(--type); line-height: 1.2; letter-spacing: -0.01em;
+  transition: color .5s ease;
+}
+.date.away { cursor: pointer; }
+.wheel {
+  position: absolute; left: 50%; top: 50%;
+  width: var(--ring); height: var(--ring); transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.wheel svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.wheel .track { stroke: var(--track); stroke-width: 2.6; transition: stroke .5s ease; }
+.wheel .arc { stroke: var(--arc); stroke-width: 2.6; stroke-linecap: butt; transition: stroke .5s ease, stroke-dasharray .28s ease; }
+.wheel.turning .arc { transition: stroke .5s ease; }
+.num {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: var(--type); line-height: 1; font-variant-numeric: tabular-nums;
+}
+.hit {
+  position: absolute; left: 50%; top: 50%;
+  width: calc(var(--ring) * 1.34); height: calc(var(--ring) * 1.34);
+  transform: translate(-50%, -50%); touch-action: none; outline: none; border-radius: 50%;
+}
+.handle {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  width: 180px; height: 64px; display: grid; place-items: center; touch-action: none;
+}
+.handle::before {
+  content: ''; display: block; width: 80px; height: 8px; border-radius: 4px;
+  background: var(--band); transition: background-color .5s ease;
+}
+#day .handle { bottom: calc(env(safe-area-inset-bottom, 0px) + 6px); }
+
+/* ── Year ── */
+#list .head {
+  position: absolute; left: 0; right: 0; top: 0;
+  height: calc(env(safe-area-inset-top, 0px) + 58px); touch-action: none;
+}
+#list .head .handle { top: calc(env(safe-area-inset-top, 0px) + 0px); }
+.scroll {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  top: calc(env(safe-area-inset-top, 0px) + 58px);
+  overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; overscroll-behavior: contain;
+  padding: 8px var(--pad) calc(env(safe-area-inset-bottom, 0px) + 28px);
+  display: flex; flex-direction: column;
+}
+.month {
+  display: flex; justify-content: space-between; align-items: baseline;
+  width: 100%; height: 50px; text-align: left; font-size: var(--list-type); line-height: 50px;
+  font-variant-numeric: tabular-nums; flex: none;
+}
+.total { font-size: var(--list-type); line-height: 50px; text-align: right; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.export { font-size: var(--list-type); line-height: 50px; text-align: left; margin-top: auto; padding-top: 56px; align-self: flex-start; }
+.dots {
+  display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: 42px;
+  margin: 6px -16px 18px;
+}
+.dot { display: grid; place-items: center; width: 100%; height: 100%; }
+.dot i {
+  display: block; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--band); transition: background-color .5s ease, transform .15s ease;
+}
+.dot.on i { background: var(--ink); }
+.dot.today i { box-shadow: 0 0 0 3px var(--bg), 0 0 0 4.5px var(--ink); }
+.dot.future { opacity: .4; pointer-events: none; }
+.dot:active i { transform: scale(.88); }
+@media (prefers-reduced-motion: reduce) {
+  .sheet, .wheel .arc { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="sheet" id="sheet">
+
+  <section class="panel" id="day" aria-label="Today">
+    <div class="date" id="date"><span id="dm"></span><br><span id="dy"></span></div>
+
+    <div class="wheel" id="wheel">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle class="track" cx="50" cy="50" r="48.7" fill="none"/>
+        <circle class="arc" id="arc" cx="50" cy="50" r="48.7" fill="none" transform="rotate(-90 50 50)"/>
+      </svg>
+      <div class="num" id="num" aria-live="polite">0</div>
+    </div>
+    <div class="hit" id="hit" role="slider" tabindex="0" aria-label="Count for the day" aria-valuemin="0" aria-valuemax="99" aria-valuenow="0"></div>
+
+    <button class="handle" id="handleDay" aria-label="Show the year"></button>
+  </section>
+
+  <section class="panel" id="list" aria-label="Year">
+    <div class="head" id="head"><button class="handle" id="handleList" aria-label="Back to the day"></button></div>
+    <div class="scroll" id="scroll"></div>
+  </section>
+
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ── Colors: [background, ink, band] — Jan and Jun are from the mockups ── */
+  var PAL = [
+    ['#420C24', '#646AFF', '#392A7D'], // January
+    ['#4E77F5', '#F65A0F', '#F5B50D'], // February
+    ['#2A99F5', '#9DE166', '#C7F0E8'], // March
+    ['#E2D58F', '#54142F', '#F5C3C4'], // April
+    ['#99680B', '#26408D', '#312A22'], // May
+    ['#F54011', '#A92300', '#C67C01'], // June
+    ['#8C98E4', '#F64A02', '#1447F2'], // July
+    ['#F4E89C', '#90AAF5', '#BFB592'], // August
+    ['#D6D078', '#E83105', '#819EBC'], // September
+    ['#684B11', '#1645F5', '#407918'], // October
+    ['#69615E', '#1F1A80', '#232F09'], // November
+    ['#95B2F4', '#813A36', '#F4DBA5']  // December
+  ];
+  var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  var DEG_PER_DRINK = 30;   // one step of the wheel = 30°, so 12 steps is a full turn
+  var MAX = 99;
+
+  /* ── Storage (stays on this device) ── */
+  var KEY = 'daily.v1', data = {};
+  try { data = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { data = {}; }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} }
+
+  /* ── Dates ── */
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function keyOf(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function parseKey(k) { var p = k.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+  var override = new URLSearchParams(location.search).get('d');   // ?d=2027-01-01 for testing
+  function now() { return override && /^\d{4}-\d{2}-\d{2}$/.test(override) ? parseKey(override) : new Date(); }
+  var todayKey = keyOf(now());
+  var curKey = todayKey;
+  function getCount(k) { return data[k] || 0; }
+  function setCount(k, v) { if (v > 0) data[k] = v; else delete data[k]; save(); }
+
+  /* ── Elements ── */
+  var $ = function (id) { return document.getElementById(id); };
+  var root = document.documentElement;
+  var sheet = $('sheet'), dayPanel = $('day'), dateEl = $('date');
+  var arc = $('arc'), numEl = $('num'), hit = $('hit'), wheel = $('wheel');
+  var scrollEl = $('scroll');
+  var C = 2 * Math.PI * 48.7;
+
+  /* ── Palette ── */
+  function dist(a, b) {
+    var x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16);
+    var dr = (x >> 16) - (y >> 16), dg = ((x >> 8) & 255) - ((y >> 8) & 255), db = (x & 255) - (y & 255);
+    return Math.sqrt(dr * dr + dg * dg + db * db);
+  }
+  function applyPalette(m) {
+    var p = PAL[m], bg = p[0], ink = p[1], band = p[2];
+    var arcIsBand = dist(bg, band) * 1.15 > dist(bg, ink);
+    root.style.setProperty('--bg', bg);
+    root.style.setProperty('--ink', ink);
+    root.style.setProperty('--band', band);
+    root.style.setProperty('--arc', arcIsBand ? band : ink);
+    root.style.setProperty('--track', arcIsBand ? ink : band);
+    $('themeColor').setAttribute('content', bg);
+  }
+
+  /* ── Day screen ── */
+  var shown = 0;   // count currently shown (while dragging this can differ from storage)
+  function showArc(deg) {
+    var s = deg % 360;
+    if (deg > 0 && s === 0) s = 360;
+    if (deg < 0) s = 0;
+    arc.style.strokeDasharray = (s / 360 * C).toFixed(2) + ' ' + C.toFixed(2);
+  }
+  function showCount(n) {
+    shown = n;
+    numEl.textContent = n;
+    hit.setAttribute('aria-valuenow', n);
+  }
+  function renderDay() {
+    var d = parseKey(curKey);
+    $('dm').textContent = MONTHS[d.getMonth()] + ' ' + pad(d.getDate());
+    $('dy').textContent = d.getFullYear();
+    dateEl.classList.toggle('away', curKey !== todayKey);
+    applyPalette(d.getMonth());
+    var n = getCount(curKey);
+    showCount(n);
+    showArc(n * DEG_PER_DRINK);
+  }
+  function commit(n) {
+    n = Math.max(0, Math.min(MAX, n));
+    setCount(curKey, n);
+    showCount(n);
+    showArc(n * DEG_PER_DRINK);
+  }
+
+  /* wheel: slide a finger around the ring; clockwise adds, counter-clockwise removes */
+  (function () {
+    var active = false, id = null, last = 0, accum = 0, startVal = 0;
+    function angle(e) {
+      var r = wheel.getBoundingClientRect();
+      return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI;
+    }
+    hit.addEventListener('pointerdown', function (e) {
+      var r = wheel.getBoundingClientRect();
+      var dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      if (Math.sqrt(dx * dx + dy * dy) < r.width * 0.12) return;   // too close to the middle to read an angle
+      active = true; id = e.pointerId; last = angle(e); accum = 0; startVal = getCount(curKey);
+      wheel.classList.add('turning');
+      try { hit.setPointerCapture(id); } catch (err) {}
+      e.stopPropagation();
+    });
+    hit.addEventListener('pointermove', function (e) {
+      if (!active || e.pointerId !== id) return;
+      var a = angle(e), d = a - last;
+      if (d > 180) d -= 360; if (d < -180) d += 360;
+      accum += d; last = a;
+      var raw = startVal * DEG_PER_DRINK + accum;
+      raw = Math.max(0, Math.min(MAX * DEG_PER_DRINK, raw));
+      var n = Math.round(raw / DEG_PER_DRINK);
+      showArc(raw);
+      if (n !== shown) showCount(n);
+    });
+    function end(e) {
+      if (!active || e.pointerId !== id) return;
+      active = false; wheel.classList.remove('turning');
+      commit(shown);
+    }
+    hit.addEventListener('pointerup', end);
+    hit.addEventListener('pointercancel', end);
+    // keyboard + mouse wheel (handy on a computer)
+    hit.addEventListener('keydown', function (e) {
+      var k = e.key;
+      if (k === 'ArrowUp' || k === 'ArrowRight' || k === '+' || k === '=') { commit(getCount(curKey) + 1); e.preventDefault(); }
+      if (k === 'ArrowDown' || k === 'ArrowLeft' || k === '-') { commit(getCount(curKey) - 1); e.preventDefault(); }
+    });
+    var wheelLock = 0;
+    hit.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      var t = performance.now(); if (t - wheelLock < 90) return; wheelLock = t;
+      commit(getCount(curKey) + (e.deltaY < 0 ? 1 : -1));
+    }, { passive: false });
+  })();
+
+  /* tap the date to jump back to today when you're looking at another day */
+  dateEl.addEventListener('click', function () {
+    if (curKey !== todayKey) { curKey = todayKey; renderDay(); }
+  });
+
+  /* ── Year screen ── */
+  var openMonth = -1;
+  function monthTotals(y) {
+    var t = new Array(12).fill(0);
+    Object.keys(data).forEach(function (k) {
+      if (k.slice(0, 4) === String(y)) t[Number(k.slice(5, 7)) - 1] += data[k];
+    });
+    return t;
+  }
+  function renderList() {
+    var y = parseKey(curKey).getFullYear();
+    var totals = monthTotals(y), sum = 0;
+    scrollEl.innerHTML = '';
+    for (var m = 0; m < 12; m++) {
+      sum += totals[m];
+      var b = document.createElement('button');
+      b.className = 'month';
+      b.setAttribute('aria-expanded', String(openMonth === m));
+      b.innerHTML = '<span>' + MONTHS[m] + '</span><span>' + totals[m] + '</span>';
+      (function (mm) { b.addEventListener('click', function () { openMonth = openMonth === mm ? -1 : mm; renderList(); }); })(m);
+      scrollEl.appendChild(b);
+      if (openMonth === m) scrollEl.appendChild(buildDots(y, m));
+    }
+    var t = document.createElement('div'); t.className = 'total'; t.textContent = sum; scrollEl.appendChild(t);
+    var ex = document.createElement('button'); ex.className = 'export'; ex.textContent = 'Export';
+    ex.addEventListener('click', exportData); scrollEl.appendChild(ex);
+  }
+  function buildDots(y, m) {
+    var wrap = document.createElement('div'); wrap.className = 'dots';
+    var days = new Date(y, m + 1, 0).getDate();
+    for (var d = 1; d <= days; d++) {
+      var k = y + '-' + pad(m + 1) + '-' + pad(d), n = getCount(k);
+      var cell = document.createElement('button');
+      cell.className = 'dot' + (n > 0 ? ' on' : '') + (k === todayKey ? ' today' : '') + (k > todayKey ? ' future' : '');
+      cell.setAttribute('aria-label', MONTHS[m] + ' ' + d + ': ' + n);
+      cell.innerHTML = '<i></i>';
+      (function (kk) { cell.addEventListener('click', function () { curKey = kk; renderDay(); setOpen(false); }); })(k);
+      wrap.appendChild(cell);
+    }
+    return wrap;
+  }
+  function exportData() {
+    var rows = Object.keys(data).sort().map(function (k) { return k + ',' + data[k]; });
+    var csv = 'date,count\n' + rows.join('\n') + '\n';
+    try {
+      var file = new File([csv], 'daily-export.csv', { type: 'text/csv' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], title: 'Daily export' }).catch(function () {});
+        return;
+      }
+    } catch (e) {}
+    var url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    var a = document.createElement('a'); a.href = url; a.download = 'daily-export.csv';
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1000);
+  }
+
+  /* ── Sheet: drag the page up to see the year, down to come back ── */
+  var open = false;
+  function H() { return dayPanel.offsetHeight; }
+  function setOpen(v) {
+    open = v;
+    sheet.classList.remove('dragging');
+    sheet.style.transform = v ? 'translateY(' + (-H()) + 'px)' : 'translateY(0)';
+    if (v) { renderList(); scrollEl.scrollTop = 0; }
+  }
+  function enableDrag(el, filter) {
+    var sy = 0, st = 0, down = false, moving = false, id = null, startOpen = false;
+    el.addEventListener('pointerdown', function (e) {
+      if (filter && !filter(e)) return;
+      down = true; moving = false; id = e.pointerId; sy = e.clientY; st = performance.now(); startOpen = open;
+    });
+    el.addEventListener('pointermove', function (e) {
+      if (!down || e.pointerId !== id) return;
+      var dy = e.clientY - sy;
+      if (!moving && Math.abs(dy) > 6) {
+        moving = true; sheet.classList.add('dragging');
+        try { el.setPointerCapture(id); } catch (err) {}
+      }
+      if (!moving) return;
+      var t = (startOpen ? -H() : 0) + dy;
+      t = Math.min(0, Math.max(-H(), t));
+      sheet.style.transform = 'translateY(' + t + 'px)';
+    });
+    function end(e) {
+      if (!down || e.pointerId !== id) return;
+      down = false;
+      if (!moving) return;
+      var dy = e.clientY - sy, v = dy / Math.max(1, performance.now() - st);
+      setOpen(startOpen ? !(dy > H() * 0.15 || v > 0.5) : (dy < -H() * 0.15 || v < -0.5));
+    }
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  }
+  enableDrag(dayPanel, function (e) { return !e.target.closest('#hit'); });
+  enableDrag($('head'));
+  $('handleDay').addEventListener('click', function () { setOpen(true); });
+  $('handleList').addEventListener('click', function () { setOpen(false); });
+  window.addEventListener('resize', function () { if (open) sheet.style.transform = 'translateY(' + (-H()) + 'px)'; });
+
+  /* ── Day rollover and offline support ── */
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    var k = keyOf(now());
+    if (k !== todayKey) { var wasToday = curKey === todayKey; todayKey = k; if (wasToday) curKey = k; renderDay(); if (open) renderList(); }
+  });
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
+
+  renderDay();
+})();
+</script>
+</body>
+</html>
